@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>SM Admin</title>
+  <style>
+    body { font-family: system-ui; background: #0f0f13; color: #e0e0e0; padding: 24px; max-width: 900px; margin: auto; }
+    input, button, select { padding: 8px 12px; margin: 4px; border-radius: 6px; border: 1px solid #333; background: #1a1a22; color: #fff; }
+    button { background: #3b82f6; cursor: pointer; }
+    button:hover { background: #2563eb; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { padding: 8px; border-bottom: 1px solid #333; text-align: left; font-size: 14px; }
+    .ban { color: #f87171; }
+    .ok { color: #4ade80; }
+  </style>
+</head>
+<body>
+  <h1>SM Key Admin</h1>
+  <div>
+    <input id="token" type="password" placeholder="Admin Token" style="width:220px">
+    <button onclick="saveToken()">Save Token</button>
+  </div>
+  <hr>
+  <h3>Create Keys</h3>
+  <input id="days" type="number" value="30" style="width:70px"> days
+  <input id="count" type="number" value="1" style="width:60px"> count
+  <input id="note" placeholder="note (optional)" style="width:160px">
+  <button onclick="createKeys()">Generate</button>
+  <pre id="newKeys" style="background:#1a1a22;padding:12px;border-radius:8px;"></pre>
+
+  <h3>All Keys</h3>
+  <button onclick="loadList()">Refresh</button>
+  <table>
+    <thead><tr><th>Key</th><th>Plan</th><th>Devices</th><th>Expires</th><th>Status</th><th>Action</th></tr></thead>
+    <tbody id="list"></tbody>
+  </table>
+
+<script>
+  const token = localStorage.getItem('sm_token') || '';
+  document.getElementById('token').value = token;
+
+  function saveToken() {
+    localStorage.setItem('sm_token', document.getElementById('token').value);
+    alert('Saved');
+  }
+  function headers() {
+    return { 'Content-Type': 'application/json', 'x-admin-token': localStorage.getItem('sm_token') };
+  }
+  async function createKeys() {
+    const res = await fetch('/admin/create', {
+      method: 'POST', headers: headers(),
+      body: JSON.stringify({
+        days: +document.getElementById('days').value,
+        count: +document.getElementById('count').value,
+        note: document.getElementById('note').value
+      })
+    });
+    const data = await res.json();
+    document.getElementById('newKeys').textContent = data.keys ? data.keys.join('\n') : JSON.stringify(data);
+    loadList();
+  }
+  async function loadList() {
+    const res = await fetch('/admin/list', { headers: headers() });
+    const rows = await res.json();
+    const tbody = document.getElementById('list');
+    tbody.innerHTML = '';
+    rows.forEach(r => {
+      const tr = document.createElement('tr');
+      const exp = new Date(r.expires_at).toLocaleDateString();
+      const status = r.banned ? '<span class="ban">BANNED</span>' : '<span class="ok">OK</span>';
+      tr.innerHTML = `<td>${r.key}</td><td>${r.plan}</td><td>${r.devices}/${r.max_devices}</td><td>${exp}</td><td>${status}</td>
+        <td>
+          <button onclick="ban('${r.key}', ${r.banned ? 0 : 1})">${r.banned ? 'Unban' : 'Ban'}</button>
+          <button onclick="extend('${r.key}')">+30d</button>
+        </td>`;
+      tbody.appendChild(tr);
+    });
+  }
+  async function ban(key, banned) {
+    await fetch('/admin/ban', { method: 'POST', headers: headers(), body: JSON.stringify({ key, banned }) });
+    loadList();
+  }
+  async function extend(key) {
+    await fetch('/admin/extend', { method: 'POST', headers: headers(), body: JSON.stringify({ key, days: 30 }) });
+    loadList();
+  }
+  loadList();
+</script>
+</body>
+</html>
